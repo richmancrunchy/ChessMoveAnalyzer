@@ -1,76 +1,103 @@
+
 package com.manchunchy.chessmoveanalyzer;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.net.Uri;
-import android.os.Build;
+import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.net.Uri;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.graphics.Color;
 
 public class MainActivity extends Activity {
-    private static final int REQ_OVERLAY = 41;
+
+    private static final int SCREEN_CAPTURE_REQUEST = 100;
+    private MediaProjectionManager projectionManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(28, 36, 28, 28);
-        page.setGravity(Gravity.CENTER_HORIZONTAL);
-        page.setBackgroundColor(Color.rgb(16, 24, 32));
+        projectionManager = (MediaProjectionManager)
+                getSystemService(MEDIA_PROJECTION_SERVICE);
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        layout.setPadding(28, 28, 28, 28);
+        layout.setBackgroundColor(Color.rgb(16, 24, 32));
 
         TextView title = new TextView(this);
         title.setText("CHESS MOVE ANALYZER");
         title.setTextColor(Color.WHITE);
         title.setTextSize(23);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 10, 0, 12);
-        page.addView(title);
+        layout.addView(title);
 
-        TextView intro = new TextView(this);
-        intro.setText("Floating overlay prototype\n\nThis first build creates the movable analyzer panel. Automatic board reading and move classification are not connected yet.");
-        intro.setTextColor(Color.LTGRAY);
-        intro.setTextSize(16);
-        intro.setGravity(Gravity.CENTER);
-        intro.setPadding(8, 8, 8, 28);
-        page.addView(intro);
+        TextView info = new TextView(this);
+        info.setText(
+                "\nLIVE CHESS ANALYZER V2\n\n" +
+                "Screen recognition setup\n\n" +
+                "The next stage connects screen capture " +
+                "to chessboard recognition."
+        );
+        info.setTextColor(Color.LTGRAY);
+        info.setTextSize(15);
+        info.setGravity(Gravity.CENTER);
+        layout.addView(info);
 
         Button start = new Button(this);
-        start.setText("START FLOATING PANEL");
-        page.addView(start, new LinearLayout.LayoutParams(-1, -2));
-        start.setOnClickListener(v -> startOverlay());
+        start.setText("START ANALYZER");
+        layout.addView(start);
+        start.setOnClickListener(v -> requestCapture());
 
-        TextView note = new TextView(this);
-        note.setText("\nAllow “Display over other apps” when Android asks. Then return here and tap Start again.");
-        note.setTextColor(Color.GRAY);
-        note.setTextSize(13);
-        page.addView(note);
-
-        setContentView(page);
+        setContentView(layout);
     }
 
-    private void startOverlay() {
+    private void requestCapture() {
         if (!Settings.canDrawOverlays(this)) {
-            Intent permission = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName()));
-            startActivityForResult(permission, REQ_OVERLAY);
+            Intent permission = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())
+            );
+            startActivity(permission);
             return;
         }
-        Intent service = new Intent(this, OverlayService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service);
-        else startService(service);
+
+        Intent captureIntent =
+                projectionManager.createScreenCaptureIntent();
+
+        startActivityForResult(
+                captureIntent,
+                SCREEN_CAPTURE_REQUEST
+        );
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    protected void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data) {
+
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_OVERLAY && Settings.canDrawOverlays(this)) startOverlay();
+
+        if (requestCode == SCREEN_CAPTURE_REQUEST
+                && resultCode == RESULT_OK
+                && data != null) {
+
+            Intent service = new Intent(this, OverlayService.class);
+            service.putExtra("capture_result", resultCode);
+            service.putExtra("capture_data", data);
+
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(service);
+            } else {
+                startService(service);
+            }
+        }
     }
 }
